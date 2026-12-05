@@ -24,7 +24,7 @@ jobs:
             [ "$code" = "200" ] && exit 0
             sleep 20
           done
-          echo "::error::cashflow.ranksells.com health check failed. If Supabase is paused, resume it at https://supabase.com/dashboard/project/znqxbjukyrhzxeqlfcrg"
+          echo "::error::cashflow.ranksells.com health check failed. If Supabase is paused, resume it at https://supabase.com/dashboard/project/uyugcrsvunilouylqxbf"
           exit 1
       - name: Load the sign-in page
         run: curl -sf -o /dev/null -m 30 https://cashflow.ranksells.com/login
