@@ -28,6 +28,10 @@ Supabase (its own project, see `supabase/SETUP.md`), npm. Server Components + Se
 - The Vercel function region in `vercel.json` must match the Supabase project region (`supabase/SETUP.md`). The live
   database is not in Mumbai (300 ms a query from `bom1`); recreating it in Mumbai is the one speed fix that matters. Every page read is one round trip (`getLedger` plus the page's own reads in one `Promise.all`,
   `budgetsFor(month, getLedger())`), and every write action starts its auth check and lookups together.
+- Keep-alive (Supabase Free pauses after 7 days without DATABASE activity; it paused on 2026-12-05): `/api/health`
+  must run a real query (REST select), never only Auth's health endpoint. It is hit daily by the Vercel cron
+  (`vercel.json`) and twice a day by `.github/workflows/keepalive.yml`, which fails and emails Ayaan when down.
+  The live database is in eu-north-1 (Stockholm). If it ever pauses again: Supabase dashboard, Resume project.
 - Money is stored as integer minor units (paisa / cents), never floats.
 - Notion import (Finance 21 to 26) is DONE and live, keyed by `import_ref` = `notion:<page id>` (`003_import_ref.sql`).
   `002_notion_import_2025_2026.sql` is superseded and refuses to run; never run both, it would double 2025 and 2026.
