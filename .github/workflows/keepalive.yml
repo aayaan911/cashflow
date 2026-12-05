@@ -1,0 +1,30 @@
+# Keep-alive and uptime check for cashflow.ranksells.com.
+# Supabase pauses a Free project after 7 days without database activity (it happened on 2026-12-05).
+# /api/health runs one real database query, so this daily hit counts as use. It is the second line of
+# defence next to the Vercel cron in vercel.json. If the site or the database is down, the job fails and
+# GitHub emails the repo owner.
+name: Keep alive
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 08:17 in Dhaka
+    - cron: "47 13 * * *" # 19:47 in Dhaka
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Hit the health check
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o body.json -w "%{http_code}" -m 30 https://cashflow.ranksells.com/api/health || true)
+            echo "attempt $i: HTTP $code $(cat body.json 2>/dev/null)"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::cashflow.ranksells.com health check failed. If Supabase is paused, resume it at https://supabase.com/dashboard/project/znqxbjukyrhzxeqlfcrg"
+          exit 1
+      - name: Load the sign-in page
+        run: curl -sf -o /dev/null -m 30 https://cashflow.ranksells.com/login
