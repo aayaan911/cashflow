@@ -3,8 +3,11 @@ import { hasConfiguredSupabase, SUPABASE_KEY, SUPABASE_URL } from "@/lib/env";
 
 /**
  * GET /api/health: uptime probe. 200 when the function and Supabase answer, 503 otherwise.
- * Public, cookie-free, never cached. It calls Supabase Auth's own health endpoint, so it reads no row.
- * A daily Vercel cron hits it (vercel.json) so a Free Supabase project never pauses for inactivity.
+ * Public, cookie-free, never cached. It runs one real database query through the REST API (a one-row
+ * select that RLS answers with an empty list for an anonymous caller), because Supabase pauses a Free
+ * project after 7 days without database activity, and the Auth health endpoint alone did not count:
+ * the project paused on 2026-12-05 with the old probe running daily. Hit daily by the Vercel cron
+ * (vercel.json) and by the GitHub Actions keep-alive (.github/workflows/keepalive.yml).
  */
 export const dynamic = "force-dynamic";
 
@@ -15,7 +18,7 @@ export async function GET() {
   if (hasConfiguredSupabase()) {
     const started = Date.now();
     try {
-      const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/categories?select=id&limit=1`, {
         headers: { apikey: SUPABASE_KEY },
         cache: "no-store"
       });
