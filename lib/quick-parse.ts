@@ -1,0 +1,219 @@
+/*
+ * Quick add: the daily note you used to send to WhatsApp, read line by line.
+ *
+ *   Dec 6
+ *   Benson - 500
+ *   Nasta 120
+ *   Withdraw DBBL 3000
+ *   Bird sold 2 pairs = 13K
+ *
+ * A date line sets the day for the lines under it (no date line means today). Every other line with an
+ * amount becomes an entry: the amount is the number at the end (or after "="), "k" means thousand, "$"
+ * marks dollars, and "a + b" chains add up. Nothing is saved from here: the page shows every guess for
+ * a check before one Save. Pure functions, safe in the browser and on the server.
+ */
+
+export type QuickKind = "expense" | "income" | "transfer" | "skip";
+
+export interface QuickLine {
+  key: string;
+  on: string;
+  line: string;
+  name: string;
+  /** Major units (taka or dollars), as typed. */
+  amount: number;
+  usd: boolean;
+  kind: QuickKind;
+  /** A category NAME from the rules below; the page maps it to the user's own category. */
+  category: string | null;
+  /** Why this line needs a look, in plain words, or null. */
+  check: string | null;
+}
+
+const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+const MON_RE = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const HEAD_MD = new RegExp(`^\\*?${MON_RE}\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(\\d{4})?\\s*\\*?:?$`, "i");
+const HEAD_DM = new RegExp(`^\\*?(\\d{1,2})(?:st|nd|rd|th)?\\s+${MON_RE}\\s*,?\\s*(\\d{4})?\\s*\\*?:?$`, "i");
+const HEAD_NUM = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?:?$/;
+const NUM = "(\\d+(?:[.,]\\d+)*)\\s*(k)?";
+const TAIL = new RegExp(`(?:^|[\\s\\-–—=:(])\\s*(\\$\\s*)?${NUM}\\s*(tk|taka|bdt|/-|usd|\\$)?\\s*\\)?\\s*$`, "i");
+const LEAD = new RegExp(`^(\\$\\s*)?${NUM}\\s*(tk|taka|bdt|usd|\\$)?\\s+(?=[a-z])`, "i");
+
+/** Category rules, first match wins. Names are the ones the Notion and WhatsApp imports use. */
+const RULES: [string, RegExp][] = [
+  [
+    "Bird",
+    /\bbirds?\b|\bdna\b|cage|seed ?mix|canary|lovebird|budgie|\bring\b|vutta|shipment|\bnest\b|synbiotic|aviary|parrot|eggfood|aviform|nekton|calcivet|bird room/
+  ],
+  ["Bike", /\bbike\b|fuel|octane|octain|petrol|mobil\b|helmet|tyre|servic|\bpark(ing)?\b|\bwash\b/],
+  ["Cigar", /benson|cigar|smoke|\bpack\b/],
+  [
+    "Family",
+    /baburchi|shohag|ammu|abbu|\bmom\b|\beggs?\b|home rent|\brent\b|milk|bazar|bajar|family|iftar|grocer|fruit/
+  ],
+  ["Monthly cost", /carnival|internet|wifi|router|recharge|mobile bill|electric|hair ?cut|saloon|salon|dominno/],
+  [
+    "Snacks & meal",
+    /nasta|tehari|biryani|biriyani|burger|pizza|food ?panda|kfc|coffee|\btea\b|\bcha\b|singara|samosa|fuchka|chap|kabab|kebab|halim|momo|juice|coke|cake|cookies|biscuit|\brice\b|chicken|naan|lunch|dinner|breakfast|snack|polao|boba|pasta|ruti/
+  ],
+  ["Transport", /toll|rickshaw|richshaw|uber|pathao|\bcng\b|\bbus\b|train|vara|fare|transport/],
+  ["Health & fitness", /medicine|doctor|hospital|pharma|vitamin|cream|cerave|\bgym\b|clinic|barbell|face ?wash/],
+  [
+    "Shopping",
+    /shopping|daraz|shirt|t-?shirt|\bpant|pajama|panjabi|jacket|shoe|watch|wallet|glass|jersey|\btoys?\b|cloth|\bcap\b|socks|\bbag\b|\bmall\b|tailor|fabric/
+  ],
+  ["Charity", /charity|donat|zakat|mosque|masjid|madrasa|milad/],
+  ["Tools & software", /shopify|elementor|notion|chatgpt|claude|canva|figma|hosting|domain|software|subscription/],
+  ["Tour", /\btour\b|\btrip\b|\bcox|hotel|resort/],
+  ["Friends & hangout", /friend|hangout|birthday|wedding|marriage|gift|treat|party/]
+];
+const INCOME_CATS: [string, RegExp][] = [
+  ["Fiverr", /fiverr/],
+  ["Upwork", /upwork/],
+  ["AED Leader", /\baed\b/],
+  ["Peter", /peter/],
+  ["Bird", /bird|sold|\bsell|chick|pair/]
+];
+const TRANSFER = /with\w{0,3}d\w{0,2}aw|cash ?out|convert|bkash add|added from|transfer to|\batm\b|cash ?in\b/i;
+const INCOME =
+  /paid (me|to me)|paid back to me|repaid|received|receive|\bgot\b|gave me|\bsold\b|\bsell\b|payment from|salary from|income|\bbonus\b/i;
+const DEBT = /debt|debr|loan|\blend|\blent|borrow|\bowe|dhar/i;
+
+function num(s: string, k?: string) {
+  return parseFloat(s.replace(/,/g, "")) * (k ? 1000 : 1);
+}
+
+/** The amount on a line: [value, isDollars], or null when the line carries no amount. */
+export function amountOf(raw: string): [number, boolean] | null {
+  const l = raw.replace(/৳/g, " ").trim();
+  if (l.includes("=")) {
+    const r = l.slice(l.lastIndexOf("=") + 1);
+    const m = r.match(new RegExp(`(\\$)?\\s*${NUM}\\s*(tk|taka|bdt|usd|\\$)?`, "i"));
+    if (m) return [num(m[2], m[3]), !!m[1] || /^(usd|\$)$/i.test(m[4] ?? "")];
+  }
+  const m = l.match(TAIL);
+  if (m && m.index !== undefined) {
+    let v = num(m[2], m[3]);
+    const before = l.slice(0, m.index + m[0].indexOf(m[2]));
+    if (/\+\s*\$?\s*$/.test(before)) {
+      const chain = [...before.matchAll(/(\d+(?:\.\d+)?)\s*(k)?\s*\+/gi)];
+      v += chain.reduce((s, c) => s + num(c[1], c[2]), 0);
+    }
+    return [v, !!m[1] || /^(usd|\$)$/i.test(m[4] ?? "")];
+  }
+  const lead = l.match(LEAD);
+  if (lead) return [num(lead[2], lead[3]), !!lead[1] || /^(usd|\$)$/i.test(lead[4] ?? "")];
+  return null;
+}
+
+/** The line without its bullet and its amount: "Benson - 500" → "Benson". */
+export function itemOf(raw: string): string {
+  let t = raw.replace(/^[\s\-•*·⁠]+/, "").replace(/৳/g, "");
+  if (t.includes("=")) t = t.slice(0, t.lastIndexOf("="));
+  t = t
+    .replace(/[\s\-–—=:]*\$?\s*\d[\d,.]*\s*k?\s*(tk|taka|bdt|\/-|usd|\$)?\s*\)?\s*$/i, "")
+    .replace(/(\s*\$?\d[\d,.]*\s*k?\s*\+\s*)+$/i, "")
+    .replace(new RegExp(`^\\$?\\s*${NUM}\\s*(tk|taka|bdt|usd|\\$)?\\s+`, "i"), "");
+  return t.replace(/\s+/g, " ").replace(/^[\s\-–:]+|[\s\-–:+]+$/g, "");
+}
+
+function dateHead(l: string, today: string): string | null {
+  const s = l.trim().replace(/\*/g, "");
+  const low = s.toLowerCase().replace(/:$/, "");
+  if (low === "today") return today;
+  if (low === "yesterday") return shiftDay(today, -1);
+  const [ty, tm] = today.split("-").map(Number);
+  let mon = 0;
+  let day = 0;
+  let year = 0;
+  let m = s.match(HEAD_MD);
+  if (m) [mon, day, year] = [MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2], +(m[3] ?? 0)];
+  else if ((m = s.match(HEAD_DM)))
+    [mon, day, year] = [MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1], +(m[3] ?? 0)];
+  else if ((m = s.match(HEAD_NUM))) [day, mon, year] = [+m[1], +m[2], m[3] ? +m[3] : 0];
+  else return null;
+  if (year && year < 100) year += 2000;
+  // No year: this year, unless the month is still ahead of us (a December note typed in January).
+  if (!year) year = mon > tm + 1 ? ty - 1 : ty;
+  const d = new Date(Date.UTC(year, mon - 1, day));
+  if (!mon || d.getUTCMonth() !== mon - 1 || d.getUTCDate() !== day) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+function shiftDay(iso: string, by: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + by);
+  return d.toISOString().slice(0, 10);
+}
+
+function kindOf(low: string): { kind: QuickKind; category: string | null; check: string | null } {
+  const head = low.replace(/\(.*/, "") || low;
+  if (TRANSFER.test(head)) return { kind: "transfer", category: null, check: null };
+  if (DEBT.test(head)) {
+    if (/(debt|debr|loan) back|paid back to me|back to me|repaid/.test(head))
+      return { kind: "income", category: "Debt back", check: null };
+    if (/(debt|loan) from|took (debt|loan)|borrow/.test(head))
+      return { kind: "income", category: "Debt I took", check: null };
+    if (/paid back|repay|clear(ed)? debt|loan paid/.test(head))
+      return { kind: "expense", category: "Debt I paid back", check: null };
+    if (/(debt|loan|lend|lent) to|\blent\b|\blend\b/.test(head))
+      return { kind: "expense", category: "Debt", check: null };
+    return { kind: "expense", category: "Debt", check: "Lent or borrowed? Pick the right category." };
+  }
+  if (INCOME.test(head)) {
+    const c = INCOME_CATS.find(([, re]) => re.test(head));
+    return { kind: "income", category: c ? c[0] : null, check: null };
+  }
+  if (/^[a-z][a-z .]{1,25} paid\b/.test(head) && !head.startsWith("paid"))
+    return { kind: "income", category: null, check: "Someone paid you: income, a sale or a debt coming back?" };
+  const c = RULES.find(([, re]) => re.test(head));
+  return { kind: "expense", category: c ? c[0] : null, check: null };
+}
+
+/** Read a pasted note into entries. `today` is YYYY-MM-DD in Dhaka. */
+export function parseQuickNote(text: string, today: string): QuickLine[] {
+  const out: QuickLine[] = [];
+  let day = today;
+  text.split(/\r?\n/).forEach((rawLine, i) => {
+    const line = rawLine.replace(/‎|<This message was edited>/g, "").trim();
+    if (!line) return;
+    const head = dateHead(line, today);
+    if (head) {
+      day = head;
+      return;
+    }
+    const a = amountOf(line);
+    if (!a) return;
+    const [amount, usd] = a;
+    const name = itemOf(line);
+    if (amount <= 0 || !/[a-zঀ-৿]{2}/i.test(name)) return;
+    const { kind, category, check } = kindOf(line.toLowerCase());
+    out.push({
+      key: `${i}`,
+      on: day,
+      line,
+      name: name.slice(0, 120),
+      amount: Math.round(amount * 100) / 100,
+      usd,
+      kind,
+      category,
+      check:
+        check ??
+        (/\d\s*[x×*]\s*\d/.test(line)
+          ? "Has a multiplication: check the amount."
+          : amount >= 50000
+            ? "Large amount: check it."
+            : null)
+    });
+  });
+  return out;
+}
+
+/** The key the history map uses for an item name: lower case, letters only. */
+export function itemKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-zঀ-৿ ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

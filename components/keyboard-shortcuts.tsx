@@ -12,6 +12,7 @@ export const NAV_KEYS: Record<string, string> = {
   "/calendar": "C",
   "/stats": "V",
   "/decisions": "X",
+  "/add": "Q",
   "/transactions": "L",
   "/income": "I",
   "/expenses": "E",

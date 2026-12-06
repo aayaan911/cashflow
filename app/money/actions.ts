@@ -105,6 +105,155 @@ export async function addTransaction(formData: FormData) {
   back(formData, kind === "income" ? `Income recorded: ${name}.` : `Expense recorded: ${name}.`);
 }
 
+/** The edit popup: every field of one row, the taka figure worked out again from the account's currency. */
+export async function updateTransaction(formData: FormData) {
+  const id = clean(formData.get("id"));
+  const kind = clean(formData.get("kind")) === "income" ? "income" : "expense";
+  const name = clean(formData.get("name"));
+  const on = clean(formData.get("occurred_on"));
+  const minor = parseMinor(formData.get("amount"));
+  if (!id) back(formData, "That entry could not be found.", "error");
+  if (!name) back(formData, "Give it a name.", "error");
+  if (!minor) back(formData, "Enter an amount above zero.", "error");
+  if (!isDate(on)) back(formData, "Pick a date.", "error");
+
+  const supabase = createClient();
+  const accountId = opt(formData.get("account_id"));
+  const [, acctRes, rowRes, transfers] = await Promise.all([
+    requireUser(),
+    accountId ? supabase.from("accounts").select("currency").eq("id", accountId).maybeSingle() : null,
+    supabase.from("transactions").select("fx_rate").eq("id", id).maybeSingle(),
+    getTransfers()
+  ]);
+  const currency: Currency = (acctRes?.data?.currency as Currency | undefined) ?? "BDT";
+  const kept = Number(rowRes.data?.fx_rate ?? 0);
+  const rate = currency === "USD" ? (kept > 0 ? kept : latestUsdRate(transfers)) : null;
+  const { error } = await supabase
+    .from("transactions")
+    .update({
+      kind,
+      occurred_on: on,
+      name,
+      note: opt(formData.get("note")),
+      amount_minor: minor,
+      currency,
+      amount_bdt_minor: toBdt(minor, currency, rate ?? 1),
+      fx_rate: rate,
+      category_id: opt(formData.get("category_id")),
+      account_id: accountId,
+      source: opt(formData.get("source"))
+    })
+    .eq("id", id);
+  if (error) back(formData, `Could not save: ${error.message}`, "error");
+  back(formData, `Saved: ${name}.`);
+}
+
+type QuickRow = {
+  kind?: string;
+  on?: string;
+  name?: string;
+  amount?: string | number;
+  categoryId?: string | null;
+  accountId?: string | null;
+  fromId?: string | null;
+  toId?: string | null;
+  received?: string | number | null;
+};
+
+/**
+ * Quick add: the checked rows from a pasted note, saved together. Entries go in as one insert and
+ * withdrawals as another, so a day of twenty lines is two writes. Rows marked skip never reach here.
+ */
+export async function quickAdd(formData: FormData) {
+  let rows: QuickRow[] = [];
+  try {
+    const parsed = JSON.parse(clean(formData.get("rows")) || "[]");
+    if (Array.isArray(parsed)) rows = parsed.slice(0, 200);
+  } catch {
+    back(formData, "Could not read the entries. Try again.", "error");
+  }
+  if (!rows.length) back(formData, "Nothing to save: paste a note with amounts first.", "error");
+
+  const supabase = createClient();
+  const [, { data: accts }, transfers] = await Promise.all([
+    requireUser(),
+    supabase.from("accounts").select("id,currency").is("deleted_at", null),
+    getTransfers()
+  ]);
+  const curOf = (id: string | null | undefined): Currency =>
+    ((accts ?? []).find((a) => a.id === id)?.currency as Currency | undefined) ?? "BDT";
+  const known = (id: string | null | undefined) => !!id && (accts ?? []).some((a) => a.id === id);
+  const usdRate = latestUsdRate(transfers);
+
+  const txRows: Record<string, unknown>[] = [];
+  const trRows: Record<string, unknown>[] = [];
+  for (const [i, r] of rows.entries()) {
+    const line = `Line ${i + 1}`;
+    const on = String(r.on ?? "");
+    const name = String(r.name ?? "").trim();
+    const minor = parseMinor(String(r.amount ?? ""));
+    if (!isDate(on)) back(formData, `${line}: pick a date.`, "error");
+    if (!minor) back(formData, `${line}: enter an amount above zero.`, "error");
+    if (r.kind === "transfer") {
+      const fromId = r.fromId ?? null;
+      const toId = r.toId ?? null;
+      if (!known(fromId) || !known(toId) || fromId === toId)
+        back(formData, `${line}: pick two different accounts for the withdrawal.`, "error");
+      const sentCur = curOf(fromId);
+      const recvCur = curOf(toId);
+      let received = sentCur === recvCur ? minor : parseMinor(String(r.received ?? ""));
+      if (!received) received = sentCur === "USD" ? Math.round(minor * usdRate) : Math.round(minor / usdRate);
+      trRows.push({
+        occurred_on: on,
+        from_account_id: fromId,
+        to_account_id: toId,
+        sent_minor: minor,
+        sent_currency: sentCur,
+        received_minor: received,
+        received_currency: recvCur,
+        fee_minor: 0,
+        rate: sentCur === "USD" && recvCur === "BDT" ? Math.round((received / minor) * 10000) / 10000 : null,
+        note: name || null
+      });
+      continue;
+    }
+    if (!name) back(formData, `${line}: give it a name.`, "error");
+    const kind = r.kind === "income" ? "income" : "expense";
+    const accountId = known(r.accountId) ? r.accountId! : null;
+    const currency = curOf(accountId);
+    const rate = currency === "USD" ? usdRate : null;
+    txRows.push({
+      kind,
+      occurred_on: on,
+      name: name.slice(0, 200),
+      amount_minor: minor,
+      currency,
+      amount_bdt_minor: toBdt(minor, currency, rate ?? 1),
+      fx_rate: rate,
+      category_id: r.categoryId || null,
+      account_id: accountId
+    });
+  }
+
+  const [txRes, trRes] = await Promise.all([
+    txRows.length ? supabase.from("transactions").insert(txRows) : null,
+    trRows.length ? supabase.from("transfers").insert(trRows) : null
+  ]);
+  // Two inserts can half succeed: say exactly which part landed, so a retry does not save it twice.
+  if (txRes?.error && trRes && !trRes.error)
+    back(
+      formData,
+      `Withdrawals saved, entries not: ${txRes.error.message}. Remove the withdrawals before retrying.`,
+      "error"
+    );
+  if (trRes?.error && txRes && !txRes.error)
+    back(formData, `Entries saved, withdrawals not: ${trRes.error.message}. Add them on Transfers.`, "error");
+  const err = txRes?.error ?? trRes?.error;
+  if (err) back(formData, `Could not save: ${err.message}`, "error");
+  const n = txRows.length + trRows.length;
+  back(formData, `Saved ${n} ${n === 1 ? "entry" : "entries"}. Your note is in the ledger.`);
+}
+
 export async function deleteTransaction(formData: FormData) {
   await requireUser();
   const id = clean(formData.get("id"));

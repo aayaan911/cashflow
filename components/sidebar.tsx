@@ -21,6 +21,7 @@ import {
   Moon,
   PanelLeft,
   PiggyBank,
+  PlusCircle,
   Repeat,
   Settings,
   Sun,
@@ -55,6 +56,7 @@ export const GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Money",
     items: [
+      { href: "/add", label: "Quick add", hint: "Paste your day", icon: PlusCircle },
       { href: "/transactions", label: "Transactions", hint: "Every entry", icon: ListOrdered },
       { href: "/income", label: "Income", hint: "Money in", icon: ArrowDownLeft },
       { href: "/expenses", label: "Expenses", hint: "Money out", icon: ArrowUpRight },

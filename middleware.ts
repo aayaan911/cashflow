@@ -4,7 +4,7 @@ import { hasConfiguredSupabase, SUPABASE_KEY, SUPABASE_URL } from "@/lib/env";
 
 /** Public paths: decided before any Supabase work, so they never cost an auth round trip. */
 function isPublicPath(pathname: string): boolean {
-  return pathname === "/robots.txt" || pathname === "/api/health";
+  return pathname === "/robots.txt" || pathname === "/api/health" || pathname === "/manifest.webmanifest";
 }
 
 export async function middleware(request: NextRequest) {
@@ -54,5 +54,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"]
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|api/health|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"
+  ]
 };
