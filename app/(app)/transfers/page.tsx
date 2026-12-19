@@ -20,8 +20,9 @@ export const metadata = { title: "Transfers" };
  * Transfers (your Notion "Withdraws"): money moving between your own accounts. Not income, not spending.
  * A USD to BDT withdrawal records the rate you got, and that rate values every USD balance afterwards.
  */
-export default async function TransfersPage() {
+export default async function TransfersPage({ searchParams }: { searchParams?: { all?: string } }) {
   const ledger = await getLedger();
+  const shown = searchParams?.all ? ledger.transfers : ledger.transfers.slice(0, 60);
   const year = todayLocalISO().slice(0, 4);
   const usdOut = ledger.transfers.filter((t) => t.sentCurrency === "USD" && t.receivedCurrency === "BDT");
   const thisYear = usdOut.filter((t) => t.on.startsWith(year));
@@ -156,7 +157,7 @@ export default async function TransfersPage() {
               </tr>
             </THead>
             <TBody>
-              {ledger.transfers.map((t) => (
+              {shown.map((t) => (
                 <TR key={t.id}>
                   <TD className="whitespace-nowrap text-muted-foreground">{shortDate(t.on)}</TD>
                   <TD className="font-semibold">{ledger.acctName(t.fromId)}</TD>
@@ -188,6 +189,16 @@ export default async function TransfersPage() {
           </Table>
         )}
       </div>
+      {ledger.transfers.length > shown.length && (
+        <Link
+          href="/transfers?all=1"
+          scroll={false}
+          prefetch={false}
+          className="mx-auto flex min-h-[44px] w-fit items-center rounded-[10px] border border-border bg-card px-5 text-[13.5px] font-semibold shadow-[var(--shadow-1)] hover:bg-muted"
+        >
+          Show all {ledger.transfers.length}
+        </Link>
+      )}
     </Page>
   );
 }

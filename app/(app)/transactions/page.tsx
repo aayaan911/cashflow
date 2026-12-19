@@ -13,7 +13,9 @@ import { plural } from "@/lib/utils";
 
 export const metadata = { title: "Transactions" };
 
-type Search = { kind?: string; acct?: string; q?: string };
+type Search = { kind?: string; acct?: string; q?: string; n?: string };
+
+const STEP = 100;
 
 /** Every entry, newest first, with a kind tab, an account chip and a search box (prototype v4 Payments). */
 export default async function TransactionsPage({ searchParams }: { searchParams?: Search }) {
@@ -28,13 +30,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams?
     rows = rows.filter((t) =>
       [t.name, t.note, t.source, ledger.catName(t.categoryId)].some((v) => v?.toLowerCase().includes(q))
     );
-  const shown = rows.slice(0, 300);
+  const shown = rows.slice(0, Math.max(STEP, Math.min(2000, Number(searchParams?.n) || STEP)));
   const qs = (patch: Partial<Search>) => {
     const p = new URLSearchParams();
     const next = { kind, acct, q, ...patch };
     if (next.kind) p.set("kind", next.kind);
     if (next.acct) p.set("acct", next.acct);
     if (next.q) p.set("q", next.q);
+    if (next.n) p.set("n", next.n);
     const s = p.toString();
     return `/transactions${s ? `?${s}` : ""}`;
   };
@@ -156,6 +159,16 @@ export default async function TransactionsPage({ searchParams }: { searchParams?
           />
         )}
       </div>
+      {rows.length > shown.length && (
+        <Link
+          href={qs({ n: String(shown.length + STEP * 2) })}
+          scroll={false}
+          prefetch={false}
+          className="mx-auto flex min-h-[44px] w-fit items-center rounded-[10px] border border-border bg-card px-5 text-[13.5px] font-semibold shadow-[var(--shadow-1)] hover:bg-muted"
+        >
+          Show more
+        </Link>
+      )}
     </Page>
   );
 }

@@ -1,7 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { CatIcon, CatPill } from "@/components/cashflow/category-icon";
-import { deleteTransaction } from "@/app/money/actions";
 import type { Ledger } from "@/lib/ledger";
 import type { Tx } from "@/lib/cashflow";
 import { TxEditScope, type EditableTx } from "@/components/cashflow/tx-edit";
@@ -124,18 +123,15 @@ export function TxTable({
                   </TD>
                 )}
                 <TD className="hidden sm:table-cell pr-2">
-                  <form action={deleteTransaction}>
-                    <input type="hidden" name="id" value={t.id} />
-                    <input type="hidden" name="return_to" value={returnTo} />
-                    <button
-                      type="submit"
-                      className="grid h-8 w-8 place-items-center rounded-[7px] text-muted-foreground/60 hover:bg-[hsl(var(--destructive-soft))] hover:text-destructive"
-                      title="Remove"
-                      aria-label={`Remove ${t.name}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    data-remove=""
+                    className="grid h-8 w-8 place-items-center rounded-[7px] text-muted-foreground/60 hover:bg-[hsl(var(--destructive-soft))] hover:text-destructive"
+                    title="Remove"
+                    aria-label={`Remove ${t.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </TD>
               </TR>
             );

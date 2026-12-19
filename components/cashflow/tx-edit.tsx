@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 /*
  * Tap a row, edit it in a popup (the KinBird expense popup): every field of the entry, Save, or Delete
  * with a second tap to confirm. One editor per table: rows carry their own data in data-tx, and a click
- * anywhere on a row that is not its delete button opens it. A native <dialog>, so Esc, the phone's Back
+ * anywhere on a row opens it (the bin opens it with Delete armed). A native <dialog>, so Esc, the phone's Back
  * gesture and focus all behave without extra code; on a phone it is a bottom sheet.
  */
 
@@ -42,12 +42,14 @@ export function TxEditScope({
   returnTo: string;
 }) {
   const [tx, setTx] = useState<EditableTx | null>(null);
+  const [removing, setRemoving] = useState(false);
   const open = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest("form, a, dialog")) return;
     const row = target.closest<HTMLElement>("[data-tx]");
     if (!row?.dataset.tx) return;
     try {
+      setRemoving(Boolean(target.closest("[data-remove]")));
       setTx(JSON.parse(row.dataset.tx) as EditableTx);
     } catch {
       /* a row without readable data simply does not open */
@@ -60,6 +62,7 @@ export function TxEditScope({
         <TxDialog
           key={tx.id}
           tx={tx}
+          removing={removing}
           categories={categories}
           accounts={accounts}
           returnTo={returnTo}
@@ -72,12 +75,15 @@ export function TxEditScope({
 
 function TxDialog({
   tx,
+  removing,
   categories,
   accounts,
   returnTo,
   onClose
 }: {
   tx: EditableTx;
+  /** Opened from the bin: the Delete button is already armed, one tap away. */
+  removing: boolean;
   categories: (Opt & { kind: "income" | "expense" })[];
   accounts: (Opt & { currency: "BDT" | "USD" })[];
   returnTo: string;
@@ -86,7 +92,7 @@ function TxDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState(tx.kind);
   const [accountId, setAccountId] = useState(tx.accountId ?? "");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(removing);
   const usd = accounts.find((a) => a.id === accountId)?.currency === "USD";
   const list = categories.filter((c) => c.kind === kind);
   const catDefault = list.some((c) => c.id === tx.categoryId) ? (tx.categoryId ?? "") : (list[0]?.id ?? "");
@@ -224,7 +230,7 @@ function TxDialog({
         <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-5">
           {confirmDelete ? (
             <SubmitButton form={`del-${tx.id}`} variant="destructive" pendingText="Removing…" className="min-h-[44px]">
-              Tap again to delete
+              Delete this entry
             </SubmitButton>
           ) : (
             <Button

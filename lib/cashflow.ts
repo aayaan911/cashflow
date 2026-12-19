@@ -206,10 +206,12 @@ const TX_COLS =
 
 /** Every live transaction, newest first. A personal ledger is a few thousand rows at most. */
 /**
- * Supabase returns at most 1,000 rows per request. Read the first page with an exact count, then every other
- * page at once, so years of history cost two round trips, not one per thousand rows.
+ * Supabase returns at most 1,000 rows per request. The first page brings an exact count, and the other pages
+ * are asked for at the same time, using the page count this server saw last (a number only, never rows). The
+ * count then decides: missing pages are fetched, so a wrong guess costs time, never data.
  */
 const PAGE = 1000;
+const lastPages: Record<string, number> = {};
 async function readAll(table: "transactions" | "transfers", cols: string): Promise<Record<string, unknown>[]> {
   const query = (withCount: boolean) =>
     createClient()
@@ -219,16 +221,18 @@ async function readAll(table: "transactions" | "transfers", cols: string): Promi
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
       .order("id", { ascending: true });
-  const first = await query(true).range(0, PAGE - 1);
+  const page = (i: number) => query(false).range(i * PAGE, (i + 1) * PAGE - 1);
+  const guess = Math.min(lastPages[table] ?? 1, 20);
+  const [first, ...early] = await Promise.all([
+    query(true).range(0, PAGE - 1),
+    ...Array.from({ length: guess - 1 }, (_, i) => page(i + 1))
+  ]);
   const rows = (first.data ?? []) as unknown as Record<string, unknown>[];
   const total = first.count ?? rows.length;
-  if (total <= PAGE) return rows;
-  const rest = await Promise.all(
-    Array.from({ length: Math.ceil(total / PAGE) - 1 }, (_, i) =>
-      query(false).range((i + 1) * PAGE, (i + 2) * PAGE - 1)
-    )
-  );
-  return rows.concat(...rest.map((r) => (r.data ?? []) as unknown as Record<string, unknown>[]));
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  lastPages[table] = pages;
+  const late = await Promise.all(Array.from({ length: Math.max(0, pages - guess) }, (_, i) => page(guess + i)));
+  return rows.concat(...[...early, ...late].map((r) => (r.data ?? []) as unknown as Record<string, unknown>[]));
 }
 
 export const getAllTx = cache(async (): Promise<Tx[]> => {
