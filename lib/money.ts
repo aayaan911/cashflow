@@ -41,6 +41,10 @@ export function toMajor(minor: number): string {
   const v = minor / 100;
   return Number.isInteger(v) ? String(v) : v.toFixed(2);
 }
+/** Share of income kept, signed: -38 means 38% more went out than came in. */
+export function keptPct(kept: number, earned: number): number {
+  return earned > 0 ? Math.round((kept / earned) * 100) : 0;
+}
 export function pct(part: number, whole: number): number {
   if (whole <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((part / whole) * 100)));

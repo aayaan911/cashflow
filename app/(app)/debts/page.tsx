@@ -190,7 +190,7 @@ export default async function DebtsPage({ searchParams }: { searchParams?: { tab
           { href: "/debts?tab=settled", label: `Settled (${settled.length})` }
         ]}
       />
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-2">
         <Card title="Owed to you" sub="You lent it, they pay you back">
           {list.filter((d) => d.direction === "lent").length ? (
             list.filter((d) => d.direction === "lent").map(person)

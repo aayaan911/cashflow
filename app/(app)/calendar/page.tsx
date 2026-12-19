@@ -125,7 +125,7 @@ export default async function CalendarPage({ searchParams }: { searchParams?: { 
           )
         }
       />
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Card title={monthLabel(month)} action={<MonthChips month={month} base="/calendar" />}>
           <div className="grid grid-cols-7 gap-1">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (

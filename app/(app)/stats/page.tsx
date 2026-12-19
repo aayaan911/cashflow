@@ -4,7 +4,7 @@ import { KpiStrip } from "@/components/kpi-strip";
 import { Page, Card, LinkTabs, Bar, Empty } from "@/components/cashflow/shell";
 import { getLedger } from "@/lib/ledger";
 import { inMonth, monthLabel, monthOf, monthShort, shiftMonth, sumBdt, type Tx } from "@/lib/cashflow";
-import { pct, taka, takaCompact } from "@/lib/money";
+import { keptPct, pct, taka, takaCompact } from "@/lib/money";
 import { cn, todayLocalISO } from "@/lib/utils";
 
 export const metadata = { title: "Stats" };
@@ -84,8 +84,17 @@ export default async function StatsPage({ searchParams }: { searchParams?: { vie
         line={
           earned ? (
             <>
-              You kept <b>{pct(Math.max(0, kept), earned)}%</b> of what you earned in {span}. Best{" "}
-              {view === "months" ? "month" : "year"} was <b>{buckets[bestIdx].long}</b>, {takaCompact(inc[bestIdx])} in.
+              {kept < 0 ? (
+                <>
+                  You spent <b>{takaCompact(-kept)}</b> more than you logged as income in {span}.
+                </>
+              ) : (
+                <>
+                  You kept <b>{keptPct(kept, earned)}%</b> of what you earned in {span}.
+                </>
+              )}{" "}
+              Best {view === "months" ? "month" : "year"} was <b>{buckets[bestIdx].long}</b>,{" "}
+              {takaCompact(inc[bestIdx])} in.
             </>
           ) : (
             "Earned, spent and kept, month by month. It fills in as you record income and expenses."
@@ -110,13 +119,13 @@ export default async function StatsPage({ searchParams }: { searchParams?: { vie
           {
             label: "Spent",
             value: takaCompact(spent),
-            sub: `${takaCompact(Math.round(spent / periods))} a ${view === "months" ? "month" : "year"} · ${pct(spent, earned)}% of earned`,
+            sub: `${takaCompact(Math.round(spent / periods))} a ${view === "months" ? "month" : "year"} · ${earned ? Math.round((spent / earned) * 100) : 0}% of earned`,
             tone: "bad"
           },
           {
             label: "Kept",
             value: takaCompact(kept),
-            sub: earned ? `${pct(Math.max(0, kept), earned)}% of earned` : "earned minus spent",
+            sub: earned ? `${keptPct(kept, earned)}% of earned` : "earned minus spent",
             tone: kept < 0 ? "bad" : "default"
           },
           {
@@ -126,7 +135,7 @@ export default async function StatsPage({ searchParams }: { searchParams?: { vie
           }
         ]}
       />
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Card title="Income vs spending" sub={view === "months" ? "Each month" : "Each year"}>
           <div className="flex gap-3.5 text-[12px] text-muted-foreground">
             <span>
@@ -175,7 +184,7 @@ export default async function StatsPage({ searchParams }: { searchParams?: { vie
           {bars(cats)}
         </Card>
       </div>
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-3">
         <Card title="Where it came from" sub="Income by source">
           {bars(srcs, "info")}
         </Card>

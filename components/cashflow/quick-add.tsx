@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/submit-button";
 import { Select } from "@/components/cashflow/fields";
 import { quickAdd } from "@/app/money/actions";
-import { itemKey, parseQuickNote, type QuickKind, type QuickLine } from "@/lib/quick-parse";
+import { itemKey, parseQuickNote, unreadLines, type QuickKind, type QuickLine } from "@/lib/quick-parse";
 import { readJson, writeJson } from "@/lib/safe-storage";
 import { bdt, cn } from "@/lib/utils";
 
@@ -77,6 +77,7 @@ export function QuickAdd({
   }, [categories]);
 
   const parsed = useMemo(() => parseQuickNote(text, today), [text, today]);
+  const unread = useMemo(() => unreadLines(text, today), [text, today]);
 
   const guessCategory = (kind: "income" | "expense", name: string, rule: string | null) => {
     const words = itemKey(name).split(" ").filter(Boolean);
@@ -108,8 +109,12 @@ export function QuickAdd({
     const kind = e.kind ?? p.kind;
     const hits = mentioned(p.line);
     const usdAcct = accounts.find((a) => a.currency === "USD");
-    const from = hits[0] ?? accounts.find((a) => a.kind === "bank") ?? accounts[0];
-    const to = hits[1] ?? (from?.id === cash?.id ? accounts.find((a) => a.id !== cash?.id) : cash);
+    const bank = accounts.find((a) => a.kind === "bank");
+    // Dollars leave a dollar wallet and land in the bank; taka leaves the bank and lands in hand.
+    const from = p.usd ? (hits.find((a) => a.currency === "USD") ?? usdAcct) : (hits[0] ?? bank ?? accounts[0]);
+    const to =
+      hits.find((a) => a.id !== from?.id) ??
+      (from?.currency === "USD" ? bank : from?.id === cash?.id ? accounts.find((a) => a.id !== cash?.id) : cash);
     const catKind = kind === "income" ? "income" : "expense";
     const base: Row = {
       kind,
@@ -120,7 +125,7 @@ export function QuickAdd({
       accountId: (hits[0] ?? (p.usd ? usdAcct : undefined))?.id ?? payFrom,
       fromId: from?.id ?? "",
       toId: to?.id ?? "",
-      received: ""
+      received: p.received ? String(p.received) : ""
     };
     return { p, key: rowKey(p), row: { ...base, ...e, kind } as Row };
   });
@@ -249,6 +254,23 @@ export function QuickAdd({
                 accounts={accounts}
                 onEdit={(patch) => edit(key, patch)}
               />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {unread.length > 0 && (
+        <section className="rounded-[14px] border border-border bg-[hsl(var(--amber-soft))] px-3.5 py-3 text-[13px] text-[hsl(var(--amber-text))] sm:px-[18px]">
+          <b className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" /> {unread.length}{" "}
+            {unread.length === 1 ? "line was" : "lines were"} not read
+          </b>
+          <p className="mt-0.5">These will not be saved. If one is money, put the amount at the end of the line.</p>
+          <ul className="mt-1.5 space-y-0.5 font-mono text-[12px]">
+            {unread.map((l, i) => (
+              <li key={i} className="truncate">
+                {l}
+              </li>
             ))}
           </ul>
         </section>

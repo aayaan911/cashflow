@@ -7,7 +7,7 @@ import { InsightAlerts, Pill } from "@/components/cashflow/insight-alerts";
 import { getLedger } from "@/lib/ledger";
 import { buildInsights } from "@/lib/insights";
 import { monthShort } from "@/lib/cashflow";
-import { pct, taka, takaCompact } from "@/lib/money";
+import { keptPct, pct, taka, takaCompact } from "@/lib/money";
 import { cn, shortDate, todayLocalISO } from "@/lib/utils";
 
 export const metadata = { title: "Decisions" };
@@ -86,7 +86,7 @@ export default async function DecisionsPage() {
                 {
                   label: "Kept",
                   value: takaCompact(d.kept12),
-                  sub: d.earned12 ? `${pct(Math.max(0, d.kept12), d.earned12)}% of income` : "no income logged",
+                  sub: d.earned12 ? `${keptPct(d.kept12, d.earned12)}% of income` : "no income logged",
                   tone: d.kept12 < 0 ? "bad" : "good"
                 }
               ]}
@@ -113,7 +113,7 @@ export default async function DecisionsPage() {
             />
           </Card>
 
-          <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-2">
             {/* 2 · Kept */}
             <Card title="Money kept each year" sub="Income minus spending, and the share of income you kept.">
               <SignedBars

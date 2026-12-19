@@ -212,7 +212,7 @@ export default async function DashboardPage() {
         }
       />
       {empty && <FirstRun returnTo="/" />}
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Card
           title="Spent this month"
           action={
@@ -397,7 +397,7 @@ export default async function DashboardPage() {
           }
         >
           <InsightAlerts alerts={insight.alerts.slice(0, 2)} className="mb-2" />
-          <div className="grid gap-x-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-6 lg:grid-cols-2">
             {lessons.map((l) => (
               <Row
                 key={l.title}
@@ -414,10 +414,14 @@ export default async function DashboardPage() {
           </div>
         </Card>
       )}
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-[1.45fr_1fr]">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <Card
           title="Income vs spending"
-          sub={`Last 12 months · kept ${takaCompact(Math.max(0, kept))} of ${takaCompact(incomeSeries.reduce((a, b) => a + b, 0))} earned`}
+          sub={
+            kept < 0
+              ? `Last 12 months · spent ${takaCompact(-kept)} more than the ${takaCompact(incomeSeries.reduce((a, b) => a + b, 0))} logged as income`
+              : `Last 12 months · kept ${takaCompact(kept)} of ${takaCompact(incomeSeries.reduce((a, b) => a + b, 0))} earned`
+          }
         >
           <div className="flex gap-3.5 text-[12px] text-muted-foreground">
             <span>

@@ -87,7 +87,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams?: 
         }
       />
       {ledger.accounts.length === 0 && ledger.categories.length === 0 && <FirstRun returnTo="/categories" />}
-      <div className="grid gap-3.5 sm:gap-[18px] lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-[18px] lg:grid-cols-2">
         <Card title="Expenses" sub={plural(expense.length, "category", "categories")}>
           {list(expense, "expense")}
         </Card>

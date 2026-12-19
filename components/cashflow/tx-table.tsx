@@ -49,17 +49,17 @@ export function TxTable({
         .filter((a) => !a.archived)
         .map((a) => ({ id: a.id, name: a.name, currency: a.currency }))}
     >
-      <Table className="min-w-[640px]">
+      <Table className="table-fixed sm:min-w-[640px] sm:table-auto">
         <THead>
           <tr>
-            <TH className="w-[88px]">Date</TH>
+            <TH className="w-[62px] sm:w-[88px]">Date</TH>
             <TH>Item</TH>
-            {showSource && <TH>Source</TH>}
-            <TH>Category</TH>
-            <TH>Account</TH>
-            <TH className="text-right">Amount</TH>
-            {hasUsd && <TH className="text-right">USD</TH>}
-            <TH className="w-9" aria-label="Actions" />
+            {showSource && <TH className="hidden sm:table-cell">Source</TH>}
+            <TH className="hidden sm:table-cell">Category</TH>
+            <TH className="hidden sm:table-cell">Account</TH>
+            <TH className="w-[104px] text-right sm:w-auto">Amount</TH>
+            {hasUsd && <TH className="hidden sm:table-cell text-right">USD</TH>}
+            <TH className="hidden sm:table-cell w-9" aria-label="Actions" />
           </tr>
         </THead>
         <TBody>
@@ -89,6 +89,9 @@ export function TxTable({
                           </span>
                         )}
                       </button>
+                      <span className="block truncate text-[11.5px] font-normal text-muted-foreground sm:hidden">
+                        {[cat?.name, ledger.acctName(t.accountId)].filter(Boolean).join(" · ")}
+                      </span>
                       {(t.note || (!showSource && t.source)) && (
                         <span className="block truncate text-[11.5px] font-normal text-muted-foreground">
                           {[t.source && !showSource ? t.source : null, t.note].filter(Boolean).join(" · ")}
@@ -97,11 +100,15 @@ export function TxTable({
                     </span>
                   </span>
                 </TD>
-                {showSource && <TD>{t.source ?? <span className="text-muted-foreground">·</span>}</TD>}
-                <TD>
+                {showSource && (
+                  <TD className="hidden sm:table-cell">
+                    {t.source ?? <span className="text-muted-foreground">·</span>}
+                  </TD>
+                )}
+                <TD className="hidden sm:table-cell">
                   <CatPill name={cat?.name} />
                 </TD>
-                <TD className="text-muted-foreground">{ledger.acctName(t.accountId)}</TD>
+                <TD className="hidden sm:table-cell text-muted-foreground">{ledger.acctName(t.accountId)}</TD>
                 <TD
                   className={cn(
                     "whitespace-nowrap text-right font-mono tabular-nums font-medium",
@@ -112,11 +119,11 @@ export function TxTable({
                   {taka(t.bdtMinor)}
                 </TD>
                 {hasUsd && (
-                  <TD className="text-right font-mono tabular-nums text-muted-foreground">
+                  <TD className="hidden sm:table-cell text-right font-mono tabular-nums text-muted-foreground">
                     {t.currency === "USD" ? dollars(t.amountMinor) : ""}
                   </TD>
                 )}
-                <TD className="pr-2">
+                <TD className="hidden sm:table-cell pr-2">
                   <form action={deleteTransaction}>
                     <input type="hidden" name="id" value={t.id} />
                     <input type="hidden" name="return_to" value={returnTo} />
@@ -136,7 +143,25 @@ export function TxTable({
         </TBody>
         {total && (
           <tfoot>
-            <tr className="border-t border-border">
+            <tr className="border-t border-border sm:hidden">
+              <td colSpan={2} className="px-3 py-2.5 font-bold">
+                {total.label}
+              </td>
+              <td
+                className={cn(
+                  "px-3 py-2.5 text-right font-mono font-bold tabular-nums",
+                  total.kind === "expense"
+                    ? "text-destructive"
+                    : total.kind === "income"
+                      ? "text-[hsl(var(--primary-dark))]"
+                      : ""
+                )}
+              >
+                {total.kind === "expense" ? "−" : total.kind === "income" ? "+" : ""}
+                {taka(total.minor)}
+              </td>
+            </tr>
+            <tr className="hidden border-t border-border sm:table-row">
               <td colSpan={showSource ? 5 : 4} className="px-3 py-2.5 font-bold">
                 {total.label}
               </td>
